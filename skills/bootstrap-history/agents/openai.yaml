@@ -1,0 +1,4 @@
+interface:
+  display_name: "首次整理项目历史"
+  short_description: "从授权的历史会话或当前项目对话直接整理项目记录和待审原始卡片"
+  default_prompt: "请用 $bootstrap-history 整理我授权的项目对话，保留原始要求、纠正与出处，先不蒸馏。"
