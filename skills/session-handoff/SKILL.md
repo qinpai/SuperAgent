@@ -9,6 +9,8 @@ description: SuperAgent 主会话收尾入口。用户实际要求“今天就�
 
 ## 找到项目
 
+英语陪练另见[英语投递](references/english.md)。项目号 `english` 已启用时，日常收尾、记词、偏好和规则通过 `english-save`，不依赖外部工具，跳过下方普通投递。周复习使用已选的项目仓管。仅正式换助手时走普通 handoff，禁止对英语学习使用 close 或 archive。
+
 1. 从本 Skill 所在仓库根目录使用 `python -B -X utf8 superagent.py`。下文命令接在它后面。使用自定义私人库时，在子命令前加 `--root "私人目录绝对路径"`。先读 [部署手册](../../AGENTS.md) 核对安装位置，禁止猜测用户目录。
 2. 在私人库 `AgentWorkspace/首页.md` 按实际成果查编号。核对项目目录中的 `AGENTS.md`、`看板.md` 和已有的 `当前.md`。需要交接时再查 `HANDOFF.md`。以最新本人决定和可核对成果为准。新项目与空库见[投递说明](references/packet.md)，同名或归属不清时先核实。
 3. 读取 `tools` 的 keeper 选择。一个项目只用 `keeper-项目号`。多个项目分开投递。未选择、停用、工具不可用时，保留本轮摘要并说明未整理。不要替用户配置执行工具。

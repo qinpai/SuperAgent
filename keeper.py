@@ -6,11 +6,13 @@ import tempfile
 
 import bootstrap as b
 import workers
+import english
 
 SKILLS = Path(__file__).resolve().parent/'skills'
 LONG = ('close', 'archive')
 FIELDS = ('current','changes','next','gaps')
 LABELS = {'summary':'阶段整理','handoff':'正式交接','close':'结项复盘','archive':'指定主题提炼'}
+LABELS.update(english.LABELS)
 MARK = '<!-- superagent-current -->'
 END = '<!-- /superagent-current -->'
 
@@ -62,7 +64,9 @@ def normalize(data):
         b.require('action' not in task and isinstance(task['handoff'],bool),'旧版 handoff 和 action 不能混用')
         task['action']='handoff' if task.pop('handoff') else 'summary'
     action=task.get('action')
-    b.require(action in LABELS,'指定 summary、handoff、close 或 archive')
+    if action in english.LABELS:
+        return english.normalize(task)
+    b.require(action in LABELS,'请核对收尾或英语动作')
     fields={'action','date','scope','facts'}
     if action in LONG:
         fields.update(('basis','publish'))
@@ -79,11 +83,13 @@ def normalize(data):
 
 
 def card_path(project,task):
+    if task['action']=='weekly-finish':
+        return f"{english.CARDS}/{task['week']}.md"
     key='project' if task['action']=='close' else 'topic-'+task['subject']
     return f'myprofile/项目卡/{project}/{key}.md'
 
 
-def context(root, project, job, task):
+def project_material(root, project, job, task):
     base=f'AgentWorkspace/项目/{project}'
     action=task['action']
     board=b.safe(root,base+'/看板.md')
@@ -99,13 +105,25 @@ def context(root, project, job, task):
     if action=='summary':
         history=history[-3:]
     data['history']={f.relative_to(root/base).as_posix():f.read_text('utf8') for f in history}
+    return data
+
+
+def context(root, project, job, task):
+    action=task['action']
     fields=list(FIELDS)
     skills=['project-maintenance']
+    if action in english.WEEKLY:
+        skills.append('english-weekly-review')
+        fields.append('weekly')
+        data=dict(project=project,job=job,task=task,material=english.material(root,task))
+    else:
+        data=project_material(root,project,job,task)
     if action=='handoff':
         skills.append('project-handoff')
         fields.append('handoff')
-    if action in LONG:
-        skills.append('project-retrospective')
+    if action in LONG or action=='weekly-finish':
+        if action in LONG:
+            skills.append('project-retrospective')
         if task['publish']:
             fields.append('card')
             old=b.safe(root,card_path(project,task))
@@ -132,10 +150,12 @@ def card_files(root,project,job,task,card,record,receipt):
     expected='update' if b.safe(root,path).exists() else 'new'
     b.require(decision==expected and set(card)=={'decision','title','conclusion','scope','evidence'},
               '制卡决定与现有项目卡或必填字段不符')
-    version=f'myprofile/项目卡/{project}/版本/{job}.md'
+    version=f"{path.rsplit('/',1)[0]}/版本/{job}.md"
     text=(f"# {b.line(card['title'])}\n\n{b.line(card['conclusion'])}\n\n"
           f"适用范围　{b.line(card['scope'])}\n\n依据　{b.line(card['evidence'])}\n\n"
           f"确认日期　{task['date']} · 项目 {project} · 任务 {job}\n\n来源　{record}\n")
+    if task['action']=='weekly-finish':
+        text+=f"\n学习周　{task['week']}\n\n本周学习与复测　{b.line(receipt['weekly'])}\n"
     receipt.update(card=path,version=version,decision=decision)
     return {version:text,path:text}
 
@@ -171,7 +191,7 @@ def commit_files(root,files,receipt):
         raise
 
 
-def save(root,project,job,task,result,fields,skills,spec,started):
+def save(root,project,job,task,result,fields,skills,spec,started,local_files=None):
     b.require(isinstance(result,dict) and set(result)==set(fields),'仓管结果与指定动作不符，未写入')
     for key in set(fields)-{'card'}:
         b.line(result[key])
@@ -183,7 +203,13 @@ def save(root,project,job,task,result,fields,skills,spec,started):
                  mode=spec['mode'],tool=spec['tool'],skills=skills,
                  status='done',record=record,current=base+'/当前.md',board=base+'/看板.md',
                  task_hash=b.sha(b.encode(task)),started=started,already_existed=False)
-    files={}
+    files=local_files or {}
+    if local_files:
+        receipt.update(learning_files=list(files))
+    if task['action'] in english.WEEKLY:
+        extra,review=english.weekly_files(root,job,task,result)
+        receipt.update(week=task['week'],weekly=result['weekly'],learning_files=list(extra))
+        files.update(extra)
     if 'card' in fields:
         files.update(card_files(root,project,job,task,result['card'],record,receipt))
     text=(f"# {project} · {job} · {LABELS[task['action']]}\n\n整理时间 {stamp}\n\n"
@@ -200,6 +226,10 @@ def save(root,project,job,task,result,fields,skills,spec,started):
         files[receipt['snapshot']]=text
         files[receipt['handoff']]=text
     note=text
+    if task['action'] in english.WEEKLY:
+        note+='\n'+review+'\n'
+    if 'learning_files' in receipt:
+        note+='\n## 学习资料\n\n'+'\n'.join('- '+p for p in receipt['learning_files'])+'\n'
     if 'facts' in task:
         note+='\n## 投递摘要\n\n'+b.line(task['facts'])+'\n'
     if 'basis' in task:
@@ -252,15 +282,26 @@ def process(root,plan,args,stdin):
         return {**receipt,'already_existed':True,'started':False}
     if b.safe(root,record).exists():
         return {'status':'unverified','record':record,'already_existed':True,'started':False}
-    spec=workers.selected(root,'keeper',manual=manual)
-    if manual:
-        if 'task' not in packet:
-            # Compatibility with v1 manual summaries and handoffs. Never accepts a long-term card.
-            task=normalize(dict(date=packet['date'],scope=packet['scope'],facts='旧格式手动交接',handoff='handoff' in packet))
-            result={k:v for k,v in packet.items() if k not in ('keeper','date','scope')}
-            fields=list(FIELDS)+(['handoff'] if 'handoff' in packet else [])
-            return save(root,project,job,task,result,fields,[],spec,False)
+    if manual and 'task' not in packet:
+        # Compatibility with v1 manual summaries and handoffs. Never accepts a long-term card.
+        spec=workers.selected(root,'keeper',manual=True)
+        task=normalize(dict(date=packet['date'],scope=packet['scope'],facts='旧格式手动交接',handoff='handoff' in packet))
+        result={k:v for k,v in packet.items() if k not in ('keeper','date','scope')}
+        fields=list(FIELDS)+(['handoff'] if 'handoff' in packet else [])
+        return save(root,project,job,task,result,fields,[],spec,False)
     task=normalize(packet['task'] if manual else packet)
+    action=task['action']
+    if action in english.LABELS:
+        b.require(project=='english','英语动作仅限 keeper-english')
+        english.check(root)
+    if project=='english' and english.active(root):
+        b.require(action not in LONG,'英语学习仅在完成实际周复习后制卡')
+    b.require((action in english.LOCAL)==(args.action=='english-save'),'日常英语只通过 english-save 投递')
+    if action in english.LOCAL:
+        result,files=english.local_files(root,job,task)
+        spec={'mode':'local','tool':'英语记录程序'}
+        return save(root,project,job,task,result,FIELDS,[],spec,False,files)
+    spec=workers.selected(root,'keeper',manual=manual)
     instruction,data,fields,skills,digest=context(root,project,job,task)
     if manual:
         b.require(packet.get('context_hash')==digest,'交接上下文已变化，请重新取得材料再核对')

@@ -1,0 +1,6 @@
+interface:
+  display_name: "英语周复习仓管"
+  short_description: "为英语仓管准备本周复习提纲，核对实际回答并整理学习卡片"
+  default_prompt: "请用 $english-weekly-review 核对指定周次和英语复测证据。"
+policy:
+  allow_implicit_invocation: false

@@ -2,6 +2,9 @@ __pycache__/
 *.pyc
 .env*
 **/AgentWorkspace/
+**/英语素材/
+**/每日课稿/
+**/学习偏好.md
 **/myprofile/
 **/管理/
 **/批次.json

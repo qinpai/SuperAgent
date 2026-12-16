@@ -50,8 +50,12 @@ def main():
     parser.add_argument('--root', type=Path, default=HERE.parent/'Superagent-Data')
     commands=parser.add_subparsers(dest='action',required=True)
     for verb in ('setup','tools','configure','plan','audit','seal','add','prompt','receive','scan','read',
-                 'review','index','search','register','status','update','submit','distill'):
+                 'review','index','search','register','status','update','submit','distill',
+                 'english-setup','english-resume','english-save'):
         cmd=commands.add_parser(verb,allow_abbrev=False)
+        if verb=='english-save':
+            cmd.set_defaults(project='english')
+            cmd.add_argument('source',metavar='JOB')
         if verb in ('submit','distill'):
             cmd.add_argument('--run',action='store_true',help='仅按本机明确选定的外部 CLI 执行一次，省略时仅提供材料')
         if verb in ('scan','read'):
@@ -98,7 +102,8 @@ def main():
     if a=='audit':
         return b.audit(root,plan)
     with lock(root):
-        if a in ('review','index','search','register','status','update','submit','distill'):
+        if a in ('review','index','search','register','status','update','submit','distill',
+                 'english-setup','english-resume','english-save'):
             return library.process(root,plan,args,stdin)
         if a=='seal':
             report=b.audit(root,plan)

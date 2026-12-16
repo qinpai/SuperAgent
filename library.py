@@ -1,10 +1,12 @@
 """Post-intake operations. Roles are enforced by workflow, not OS permissions."""
 from collections import Counter
+from itertools import chain
 import math
 import re
 import bootstrap as b
 import workers
 import keeper
+import english
 
 
 def vector(text):
@@ -23,7 +25,11 @@ def process(root,plan,args,stdin):
     b.require(b.safe(root,'已封存.json').is_file(),'本批尚未封存，请先核对覆盖范围并等待用户确认')
     seal=b.read(b.safe(root,'已封存.json'))
     b.require(seal['plan']==b.sha(b.encode(plan)), '批次已变化')
-    if args.action in ('submit','update','register','status'):
+    if args.action=='english-setup':
+        return english.setup(root,plan,keeper.register)
+    if args.action=='english-resume':
+        return english.resume(root)
+    if args.action in ('submit','update','register','status','english-save'):
         return keeper.process(root,plan,args,stdin)
     approved='管理/审核/通过.json'
     index='myprofile/索引/词项向量.json'
@@ -31,7 +37,8 @@ def process(root,plan,args,stdin):
         db=b.safe(root,index)
         items=b.read(db)['items'] if db.is_file() else []
         # Project cards have their own lifecycle. Never change the sealed intake index.
-        for f in b.safe(root,'myprofile/项目卡').glob('*/*.md'):
+        for f in chain(b.safe(root,'myprofile/项目卡').glob('*/*.md'),
+                       b.safe(root,english.CARDS).glob('????-W??.md')):
             rel=f.relative_to(root).as_posix()
             text=b.safe(root,rel).read_text('utf8')
             source=text.rsplit('\n来源　',1)[-1].strip()

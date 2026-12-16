@@ -1,19 +1,47 @@
-# SuperAgent
+# SuperAgent · 英语陪练分支
 
 **让 AI 承担繁琐，让人拥有自由。**
 
-换一个 AI 继续做项目时，你还得从头解释一次吗？SuperAgent 把你做过的决定、改过的要求和下一步存成自己电脑上的文件。下一次工作，从项目看板接着做。
+想练口语时，打开会话，说一句 **“陪我练会儿英语，先说短一点。”** 说一个词也能接着聊。下次换个助手，它能按你留下的断点接话。
 
-例如，你在准备读书会时说过“第 4 页只放结论，理由我口头讲”。项目记录会留下这次改动和原因。下一位助手能找到它，也能看出这条要求只适用于那一页。
+这里是 `feature/english-learning`，包含 [SuperAgent 主分支](https://github.com/qinpai/SuperAgent/tree/main) 的项目管理功能。英语资料按需在你自己的电脑上建立。语音输入和朗读由你使用的客户端提供，文字聊天也能练。
+
+## 语音与聊天
+
+**第一次只试一句。** 助手可能先问“今天想聊几分钟？”，然后从 How was lunch? 开始。能回一个词就够了，觉得费劲就换更短的问法。平均每天有多久、听长句是否吃力、自己习惯怎么说、觉得哪里最难，可以边聊边了解。你随时可以跳过或停下来。[看看第一次怎么聊](第一次练英语.md)
+
+**你讲完，助手再纠正。** 说到一半自己改对了，就继续聊。影响理解、同类问题反复出现或你主动要求时，助手才挑一处。比如你第二次把过去发生的事说成现在时。
+
+> 你　Yesterday I walk to the library.
+>
+> 助手　You said I walk. Try I walked. Say it again.
+>
+> *助手到这里停住，等你重说。*
+>
+> 你　Yesterday I walked to the library.
+>
+> 助手　What did you read there?
+
+| 你说的话 | 助手接下来做什么 |
+| --- | --- |
+| “我有点卡，先别告诉我答案。” | 等你想一想，给一点方向或一两个关键词，把句子留给你自己说 |
+| “你说得太长了。” | 当场缩成一句。你愿意长期保留的偏好才会记下来 |
+| “记下这个说法，今天先到这儿。” | 本机记录词块、练习情况和下次开口的第一句。只记词不算上课 |
+| “接着上次聊。” | 按实际练习日期找到最近一次断点，直接接话 |
+| “周末了，复习一下这周学的。” | 你选的英语仓管先准备，当前助手和你实际对话。完成复测后，仓管把本周总结与复习结果合成一张学习卡 |
+
+日常练习不制长期卡。周复习由你主动发起，随时可以选择只练不存。想了解具体做法，可以看[教学与纠错规则](语音与聊天.md)、[陪练 Skill](skills/english-practice/SKILL.md)、[周复习 Skill](skills/english-weekly-review/SKILL.md)和[记录位置与命令](skills/session-handoff/references/english.md)。
 
 ## 第一次使用
 
 1. 新建一个工作文件夹，例如 Windows 上的 `D:\AI`。打开一个能在该目录读写文件、运行命令的 AI 会话。
 2. 把下面这段发给它。你只需要告诉它要部署到哪里、允许整理哪些资料、有哪些工具可以用。
 
-> 请在当前文件夹部署 https://github.com/qinpai/SuperAgent 。你是初始化管理员，先读 README 的“给初始化 Agent 的快速部署”和 AGENTS.md。先建空库，再和我确认来源范围、排除项和执行工具。直接整理获准的历史，不启动子代理。遇到缺件给我补录提示词，收齐后等我确认。
+> 请在当前文件夹部署 https://github.com/qinpai/SuperAgent/tree/feature/english-learning 的英语分支。先读这个分支的 README 和 AGENTS.md，建好空库后问我是否要导入历史、仓管和蒸馏用什么工具。不启动子代理。我确认收齐或没有历史后，启用英语陪练，带我试一句，一次只问一个问题。
 
 3. 管理员列出能找到的历史项目和缺件。你确认收齐后，它才会封存并审卡。提炼长期结论还要由你确认范围。
+
+**只想先练英语**可以告诉它“从空白开始，不导入历史，暂不开外部工具”。日常续练、偏好和记词都能使用。需要仓管准备周复习时再选择工具。已有私人库直接沿用，管理员只启用英语功能。
 
 **部署时，管理员会问你一个关于工具的问题。**
 
@@ -71,7 +99,7 @@
 
 举个例子，昨天你定了三页讲稿，今天删去了第三页。收尾后，仓管会把“保留两页”和删改原因写进当前状态。下次换助手，从这两页接着做。等讲完以后，再回看试讲效果，决定哪些经验可以留给下一次。
 
-**已有安装的用户**可以在工具目录执行 `git pull --ff-only`，使用 ZIP 的用户可在原父目录另行解压新版。沿用原来的数据目录和工具选择，无需重新导入或封存。运行 `python -B -X utf8 superagent.py setup` 查看 `handoff_skill` 给出的本机入口。请让主助手读取本仓库的 [AGENTS.md](AGENTS.md)，不自动加载项目规则的客户端可用[日常接续提示词](提示词.md#在其他会话接续工作)。不用把四个 Skill 全部安装到全局目录。
+**已有安装**可将英语分支另存到同一父目录下的 `SuperAgent-English`，沿用已有私人目录和工具选择。不要覆盖正在修改的文件。已在英语分支的用户可执行 `git pull --ff-only`。请让主助手读取本分支的 [AGENTS.md](AGENTS.md)，不自动加载规则的客户端可用[日常接续提示词](提示词.md#在其他会话接续工作)。不用把所有 Skill 安装到全局目录。
 
 ## 文件存在哪里
 
@@ -85,7 +113,8 @@ D:\AI\
    ├─ AgentWorkspace\             短期库，按项目查进度
    │  ├─ 首页.md
    │  └─ 项目\<编号>\              看板、历史记录、日常记录、当前状态、交接
-   ├─ myprofile\                  长期库，含原始卡、蒸馏结果、索引与项目卡
+   ├─ 英语素材\                    学习偏好、教学规则、词块、错误、状态和每日课稿
+   ├─ myprofile\                  长期库，含原始卡、蒸馏结果、索引、项目卡和英语周卡
    └─ 管理\                        执行工具选择、补录、仓管回执和审核清单
 ```
 
@@ -93,10 +122,10 @@ D:\AI\
 
 ## 给初始化 Agent 的快速部署
 
-在用户指定的**空工作目录**开始。先读本节和 [AGENTS.md](AGENTS.md)。以下示例适用于 Windows PowerShell，要求 Python 3.10+ 和支持硬链接的本地文件系统。没有 Git 时可[下载主分支 ZIP](https://github.com/qinpai/SuperAgent/archive/refs/heads/main.zip)，解压后进入直接包含 `superagent.py` 的目录。已有安装请核对来源并复用，不能覆盖用户目录。
+在用户指定的**空工作目录**开始。先读本节和 [AGENTS.md](AGENTS.md)。以下示例适用于 Windows PowerShell，要求 Python 3.10+ 和支持硬链接的本地文件系统。没有 Git 时可[下载英语分支 ZIP](https://github.com/qinpai/SuperAgent/archive/refs/heads/feature/english-learning.zip)，解压后进入直接包含 `superagent.py` 的目录。已有安装请核对来源并复用，不能覆盖用户目录。
 
 ```powershell
-git clone https://github.com/qinpai/SuperAgent.git SuperAgent
+git clone --branch feature/english-learning --single-branch https://github.com/qinpai/SuperAgent.git SuperAgent
 Set-Location -LiteralPath .\SuperAgent
 python -B -X utf8 superagent.py setup
 python -B -X utf8 superagent.py tools
@@ -105,6 +134,7 @@ python -B -X utf8 superagent.py tools
 1. 核对 `ready`，按 `workers.question` 询问用户。已配置时先复述现有选择，不要重设。没有回答就让对应职责停用。部署期间禁止启动外部执行工具、调用内置子代理或用真实资料试单。
 2. 一次问清允许读取的客户端、项目、日期、排除范围和当前模型能处理的资料。按 [部署手册](AGENTS.md) 登记工具，再用 [bootstrap-history](skills/bootstrap-history/SKILL.md) 分批整理。需要读取 DSH 时使用带 zstd 的 Python 3.14+，或在独立环境安装 `zstandard`。
 3. 只在用户确认后封存。总结覆盖范围、缺项、工具状态和下次入口。没有历史时可以保留空库，或登记一个无历史的新项目开始工作。每个数据目录支持一个初始化批次，封存后仍可用 `register` 新增日常项目。
+4. 要启用英语时，核对项目号 `english`。第一次只建英语且用户确认无历史时，给 `plan` 输入 `{"english":{"name":"英语口语练习","sources":[]}}`，经 `audit` 和本人确认后 `seal`。已有批次的不要重做。封存后运行 `python -B -X utf8 superagent.py english-setup`，以后用 `english-resume` 核对断点。按[第一次练英语](第一次练英语.md)开始，不一次问完所有问题。
 
 可选的离线检查使用虚构数据，随测试结束清理。外部工具调用均用模拟结果验证。
 
