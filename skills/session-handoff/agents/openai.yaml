@@ -1,0 +1,4 @@
+interface:
+  display_name: "交给项目仓管"
+  short_description: "用户实际收尾时提取本次事实，分项目投递并核对仓管回执"
+  default_prompt: "请使用 $session-handoff 整理本次工作，交给已配置的项目仓管。"

@@ -45,6 +45,139 @@ class WorkerTests(TestCase):
         self.run.side_effect=None
         self.run.return_value=subprocess.CompletedProcess([],0,stdout=json.dumps(value).encode())
 
+    def task(self,action='summary',**extra):
+        return dict(date='2026-01-03',scope='投影',facts='用户决定缩短投影内容。',action=action,**extra)
+
+    def test_manual_handoff_links_and_stale_reply(self):
+        self.config(self.manual,self.off)
+        self.batch()
+        task=self.task('handoff')
+        hand=self.call('submit','talk','two',payload=task)
+        self.assertEqual(hand['skills'],['project-maintenance','project-handoff'])
+        self.assertIn('给下一位助手',hand['prompt'])
+        self.assertIn('记录/one.md',hand['prompt'])
+        self.assertEqual(self.call('status','talk','two')['status'],'pending')
+        first=self.call('submit','talk','one',payload=self.task())
+        self.assertEqual(first['skills'],['project-maintenance'])
+        self.assertIn('对照项目记录',first['prompt'])
+        self.assertNotIn('给下一位助手',first['prompt'])
+        one=self.call('update','talk','one',payload=dict(first['envelope'],result=self.answer))
+        self.assertNotIn('card',one)
+        self.assertFalse((self.root/'AgentWorkspace/项目/talk/HANDOFF.md').exists())
+        answer=dict(self.answer,handoff='接着核对备注')
+        with self.assertRaisesRegex(ValueError,'上下文'):
+            self.call('update','talk','two',payload=dict(hand['envelope'],result=answer))
+        renewed=self.call('submit','talk','two',payload=task)
+        self.assertIn('精简投影',renewed['prompt'])
+        receipt=self.call('update','talk','two',payload=dict(renewed['envelope'],result=answer))
+        self.assertEqual(self.call('status','talk','two'),receipt)
+        self.assertEqual((self.root/receipt['handoff']).read_bytes(),(self.root/receipt['snapshot']).read_bytes())
+        board=(self.root/receipt['board']).read_text('utf8')
+        self.assertIn('日常/two.md',board)
+        self.assertIn('记录/one.md',board)
+        self.assertEqual(board.count('<!-- superagent-current -->'),1)
+        self.assertFalse((self.root/'myprofile/项目卡').exists())
+        self.run.assert_not_called()
+
+    def test_close_requires_evidence_and_only_writes_justified_card(self):
+        self.config(self.cli,self.off)
+        self.batch()
+        with self.assertRaises(ValueError):
+            self.call('submit','talk','bad','--run',payload=self.task('close',publish=True))
+        with self.assertRaises(ValueError):
+            self.call('submit','talk','bad','--run',payload=self.task('summary',publish=True))
+        self.run.assert_not_called()
+        task=self.task('close',basis='本人确认整个试讲结束并复盘',publish=True)
+        self.fake_result(dict(self.answer,card={'decision':'hold','reason':'缺实测依据'}))
+        held=self.call('submit','talk','pause','--run',payload=task)
+        self.assertEqual(held['status'],'hold')
+        self.assertIn('缺实测依据',(self.root/held['record']).read_text('utf8'))
+        self.assertFalse((self.root/'myprofile/项目卡').exists())
+        self.fake_result(self.answer)
+        short=self.call('submit','talk','short','--run',payload=dict(task,publish=False))
+        self.assertNotIn('card',short)
+        card=dict(decision='new',title='试讲经验',conclusion='保留结论',scope='投影第 4 页',evidence='试讲反馈')
+        self.fake_result(dict(self.answer,card=card))
+        saved=self.call('submit','talk','final','--run',payload=task)
+        self.assertIn('复盘本人的决定',self.run.call_args.kwargs['input'].decode())
+        self.assertEqual(saved['skills'],['project-maintenance','project-retrospective'])
+        self.assertEqual((self.root/saved['version']).read_bytes(),(self.root/saved['card']).read_bytes())
+        self.assertEqual(self.call('search','试讲经验')[0]['sources'],[saved['record']])
+        self.assertFalse(self.call('audit')['gaps'])
+        with self.assertRaises(ValueError):
+            self.call('submit','talk','final','--run',payload=dict(task,facts='另一件事'))
+        self.assertEqual(self.run.call_count,3)
+
+    def test_archive_revision_preserves_first_version_and_sealed_index(self):
+        self.config(self.manual,self.manual)
+        paths=self.batch()
+        self.call('index',payload=[dict(title='历史教学',scope='演示',conclusion='文字精简',sources=paths)])
+        idx=self.root/'myprofile/索引/词项向量.json'
+        before=idx.read_bytes()
+        task=self.task('archive',basis='用户指定保存此主题',publish=True,subject='timing',topic='发言时长')
+        def save(job,decision,conclusion):
+            envelope=self.call('submit','talk',job,payload=task)['envelope']
+            card=dict(decision=decision,title='计时',conclusion=conclusion,scope='试讲',evidence='本人确认')
+            return self.call('update','talk',job,payload=dict(envelope,result=dict(self.answer,card=card)))
+        first=save('one','new','三分钟')
+        with self.assertRaises(ValueError):
+            save('two','new','四分钟')
+        second=save('two','update','四分钟')
+        self.assertEqual(first['card'],second['card'])
+        self.assertIn('三分钟',(self.root/first['version']).read_text('utf8'))
+        self.assertIn('四分钟',(self.root/second['card']).read_text('utf8'))
+        self.assertEqual(idx.read_bytes(),before)
+        self.assertEqual(self.call('search','四分钟')[0]['path'],second['card'])
+        self.assertFalse((self.root/'myprofile/项目卡/talk/project.md').exists())
+        self.run.assert_not_called()
+
+    def test_manual_response_checks_board_and_write_failure_restores_old_files(self):
+        self.config(self.manual,self.off)
+        self.batch()
+        first=self.call('submit','talk','one',payload=self.task())['envelope']
+        saved=self.call('update','talk','one',payload=dict(first,result=self.answer))
+        task=self.task('close',basis='本人确认结项',publish=True)
+        reply=self.call('submit','talk','two',payload=task)['envelope']
+        board=self.root/saved['board']
+        board.write_text(board.read_text('utf8')+'\n补充决定','utf8')
+        card=dict(decision='new',title='试讲',conclusion='精简',scope='第 4 页',evidence='试讲反馈')
+        reply['result']=dict(self.answer,card=card)
+        with self.assertRaisesRegex(ValueError,'上下文'):
+            self.call('update','talk','two',payload=reply)
+        renewed=self.call('submit','talk','two',payload=task)['envelope']
+        renewed['result']=reply['result']
+        before={p:p.read_bytes() for p in self.root.rglob('*') if p.is_file()}
+        write=app.b.write
+        def fail_receipt(root,path,content):
+            if '仓管回执' in path:
+                raise OSError('测试写入中断')
+            return write(root,path,content)
+        with patch.object(app.b,'write',side_effect=fail_receipt),self.assertRaises(OSError):
+            self.call('update','talk','two',payload=renewed)
+        self.assertEqual(before,{p:p.read_bytes() for p in self.root.rglob('*') if p.is_file()})
+        self.assertEqual(self.call('update','talk','two',payload=renewed)['status'],'done')
+        self.run.assert_not_called()
+
+    def test_new_projects_and_no_history_are_isolated(self):
+        self.config(self.manual,self.off)
+        self.call('plan',payload={'empty':{'name':'新建项目','sources':[]}})
+        self.call('seal')
+        info={'name':'另一个项目','directory':str(self.root.parent)}
+        registered=self.call('register','other',payload=info)
+        self.assertEqual(registered,self.call('register','other',payload=info))
+        self.assertEqual((self.root/'AgentWorkspace/首页.md').read_text('utf8').count('项目/other/'),1)
+        with self.assertRaises(ValueError):
+            self.call('register','same',payload=info)
+        packet=self.call('submit','empty','first',payload=self.task())['envelope']
+        with self.assertRaises(ValueError):
+            self.call('update','other','first',payload=dict(packet,result=self.answer))
+        self.call('update','empty','first',payload=dict(packet,result=self.answer))
+        other=self.call('submit','other','first',payload=self.task('handoff'))
+        self.assertNotIn('精简投影',other['prompt'])
+        self.assertEqual(other['role'],'keeper-other')
+        self.assertTrue(self.call('audit')['sealed'])
+        self.run.assert_not_called()
+
     def test_fresh_and_unconfigured_never_start(self):
         status=self.setup['workers']
         self.assertFalse(status['configured'])

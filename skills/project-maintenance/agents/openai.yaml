@@ -1,0 +1,6 @@
+interface:
+  display_name: "维护项目状态"
+  short_description: "受托仓管比较新旧决定与证据，整理进展、下一步和缺项。"
+  default_prompt: "请按 $project-maintenance 核对指定项目的变化，返回本次仓管结果。"
+policy:
+  allow_implicit_invocation: false

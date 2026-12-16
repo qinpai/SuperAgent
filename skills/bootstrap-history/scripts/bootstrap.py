@@ -62,6 +62,11 @@ def write(root, rel, data):
     require(p.read_bytes() == data, f'读回失败 {rel}')
 
 
+def project_rules(project):
+    from workers import BOUNDARY
+    return (f'# keeper-{project}\n\n只维护 {project}。日常主 Agent 只读，初始化的直接写权在封存后终止。\n\n'+BOUNDARY+'\n').encode()
+
+
 def prepare(root):
     from workers import BOUNDARY
     if root.exists():
@@ -77,7 +82,6 @@ def prepare(root):
 
 
 def init(root, plan):
-    from workers import BOUNDARY
     require(not (root/'批次.json').exists(), '已创建批次，请查 audit，勿覆盖')
     require(isinstance(plan, dict) and plan, '需提供项目和来源清单')
     home = ['# 历史项目入口', '', '这里记录当时的情况。恢复工作前核实最新成果。', '']
@@ -86,14 +90,16 @@ def init(root, plan):
         require(set(entry) == {'name', 'sources'}, '项目需填写 name 和 sources')
         title = line(entry['name'])
         sources = entry['sources']
-        require(isinstance(sources, list) and sources and len(set(sources)) == len(sources), '来源列表为空或重复')
+        require(isinstance(sources, list) and len(set(sources)) == len(sources), '来源须为不重复的编号数组')
         for s in sources:
             key(s)
         home.append(f'- [{title}](项目/{project}/看板.md) · {project}')
     prepare(root)
     for project, entry in plan.items():
-        write(root,f'AgentWorkspace/项目/{project}/AGENTS.md', (f'# keeper-{project}\n\n只维护 {project}。日常主 Agent 只读，初始化的直接写权在封存后终止。\n\n'+BOUNDARY+'\n').encode())
+        write(root,f'AgentWorkspace/项目/{project}/AGENTS.md',project_rules(project))
         lines = ['# ' + line(entry['name']), '',f'仓管 keeper-{project} · 日常接续先看当前.md，再查历史记录。','', '仅为历史批次。按记录内的实际日期核对变化，缺件见 audit。', '']
+        if not entry['sources']:
+            lines[-2]='新项目，无历史会话。'
         lines += [f'- [{s}](记录/{s}.md)' for s in entry['sources']]
         write(root, f'AgentWorkspace/项目/{project}/看板.md', ('\n'.join(lines)+'\n').encode())
     write(root, 'AgentWorkspace/首页.md', ('\n'.join(home)+'\n').encode())

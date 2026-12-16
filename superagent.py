@@ -50,7 +50,7 @@ def main():
     parser.add_argument('--root', type=Path, default=HERE.parent/'Superagent-Data')
     commands=parser.add_subparsers(dest='action',required=True)
     for verb in ('setup','tools','configure','plan','audit','seal','add','prompt','receive','scan','read',
-                 'review','index','search','update','submit','distill'):
+                 'review','index','search','register','status','update','submit','distill'):
         cmd=commands.add_parser(verb,allow_abbrev=False)
         if verb in ('submit','distill'):
             cmd.add_argument('--run',action='store_true',help='仅按本机明确选定的外部 CLI 执行一次，省略时仅提供材料')
@@ -65,14 +65,17 @@ def main():
             cmd.add_argument('--include-child',action='store_true')
         if verb=='search':
             cmd.add_argument('query')
-        if verb in ('add','prompt','receive','update','submit'):
+        if verb=='register':
             cmd.add_argument('project')
-            cmd.add_argument('source',metavar='JOB' if verb in ('submit','update') else 'SOURCE')
+        if verb in ('add','prompt','receive','update','submit','status'):
+            cmd.add_argument('project')
+            cmd.add_argument('source',metavar='JOB' if verb in ('submit','update','status') else 'SOURCE')
     args=parser.parse_args()
     root=root_for(args.root)
     a=args.action
     if a=='setup':
-        return {**b.prepare(root),'workers':workers.describe(root)}
+        return {**b.prepare(root),'workers':workers.describe(root),
+                'handoff_skill':str(HERE/'skills/session-handoff/SKILL.md')}
     marker=b.safe(root,'部署.json')
     b.require(marker.is_file() and b.read(marker).get('schema')==b.MARKER,'请先 setup 并确认目录')
     if a=='tools':
@@ -95,7 +98,7 @@ def main():
     if a=='audit':
         return b.audit(root,plan)
     with lock(root):
-        if a in ('review','index','search','update','submit','distill'):
+        if a in ('review','index','search','register','status','update','submit','distill'):
             return library.process(root,plan,args,stdin)
         if a=='seal':
             report=b.audit(root,plan)

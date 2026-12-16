@@ -1,0 +1,6 @@
+interface:
+  display_name: "核对项目经验"
+  short_description: "受托仓管在结项或明确要求长期提炼时核实经验及证据范围"
+  default_prompt: "请用 $project-retrospective 核对本项目经验，返回候选卡或暂缓理由。"
+policy:
+  allow_implicit_invocation: false

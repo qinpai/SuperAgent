@@ -1,13 +1,10 @@
 """Post-intake operations. Roles are enforced by workflow, not OS permissions."""
 from collections import Counter
-import json
 import math
-import os
 import re
-import tempfile
-from datetime import datetime, timezone
 import bootstrap as b
 import workers
+import keeper
 
 
 def vector(text):
@@ -22,84 +19,26 @@ def vector(text):
     return {k:v/norm for k,v in tokens.items()}
 
 
-def current(root, rel, text):
-    dest = b.safe(root,rel)
-    with tempfile.NamedTemporaryFile(dir=dest.parent, delete=False) as f:
-        temp=type(dest)(f.name)
-        f.write(text.encode('utf8'))
-    try:
-        os.replace(temp,dest)
-    finally:
-        temp.unlink(missing_ok=True)
-
-
-def update(root, plan, args, packet):
-    project, job=b.key(args.project),b.key(args.source)
-    b.require(project in plan and packet.get('keeper')=='keeper-'+project,'请由对应项目的仓管办理')
-    base=f'AgentWorkspace/项目/{project}'
-    rel=f'{base}/日常/{job}.md'
-    fields=[('date','工作日期'),('scope','覆盖范围'),('current','现状和决定'),('changes','变化与依据'),
-            ('next','下一步'),('gaps','未核实')]
-    text=f"# {project} · {job}\n\n"+''.join(f'## {t}\n\n{b.line(packet[k])}\n\n' for k,t in fields)
-    if packet.get('handoff'):
-        text+='## 正式交接\n\n'+b.line(packet['handoff'])+'\n'
-    previous=b.safe(root,rel).exists()
-    b.write(root,rel,text.encode('utf8'))
-    if not previous:
-        stamp=datetime.now(timezone.utc).isoformat()
-        current(root,base+'/当前.md',f'整理时间 {stamp}\n\n'+text)
-        if packet.get('handoff'):
-            current(root,base+'/HANDOFF.md',f'整理时间 {stamp}\n\n'+text)
-    return {'record':rel,'already_existed':previous}
-
-
-def submit(root,plan,args,packet):
-    project,job=b.key(args.project),b.key(args.source)
-    b.require(project in plan,'请核对项目编号')
-    spec=workers.selected(root,'keeper')
-    role='keeper-'+project
-    base=f'AgentWorkspace/项目/{project}'
-    rel=f'{base}/日常/{job}.md'
-    if b.safe(root,rel).exists():
-        return {'record':rel,'already_existed':True,'started':False}
-    b.require(isinstance(packet,dict) and set(packet)=={'date','scope','facts','handoff'}
-              and isinstance(packet['handoff'],bool),'请提供 date、scope、facts 和布尔值 handoff')
-    for field in ('date','scope','facts'):
-        b.line(packet[field])
-    board=b.safe(root,base+'/当前.md')
-    if not board.exists():
-        board=b.safe(root,base+'/看板.md')
-    fields=['current','changes','next','gaps']
-    if packet['handoff']:
-        fields.append('handoff')
-    instruction=('对比前次进展和本次事实，写清仍有效的决定、修改原因、下一步和缺项。'
-                 '保留未失效的约束，不虚构结果。只有要求交接才写交接正文。返回对象，字段为 '+'、'.join(fields)+'。')
-    result=workers.deliver(spec,role,instruction,{'task':packet,'previous':board.read_text('utf8')},args.run)
-    if not args.run:
-        return result
-    b.require(isinstance(result,dict) and set(result)==set(fields),'仓管返回字段不符，未写入')
-    for field in fields:
-        b.line(result[field])
-    saved=update(root,plan,args,dict(result,keeper=role,date=packet['date'],scope=packet['scope']))
-    return {**saved,'role':role,'tool':spec['tool'],'started':True}
-
-
 def process(root,plan,args,stdin):
     b.require(b.safe(root,'已封存.json').is_file(),'本批尚未封存，请先核对覆盖范围并等待用户确认')
     seal=b.read(b.safe(root,'已封存.json'))
     b.require(seal['plan']==b.sha(b.encode(plan)), '批次已变化')
-    if args.action=='update':
-        workers.selected(root,'keeper',manual=True)
-        return update(root,plan,args,stdin())
-    if args.action=='submit':
-        return submit(root,plan,args,stdin())
+    if args.action in ('submit','update','register','status'):
+        return keeper.process(root,plan,args,stdin)
     approved='管理/审核/通过.json'
     index='myprofile/索引/词项向量.json'
     if args.action=='search':
-        db=b.read(b.safe(root,index))
+        db=b.safe(root,index)
+        items=b.read(db)['items'] if db.is_file() else []
+        # Project cards have their own lifecycle. Never change the sealed intake index.
+        for f in b.safe(root,'myprofile/项目卡').glob('*/*.md'):
+            rel=f.relative_to(root).as_posix()
+            text=b.safe(root,rel).read_text('utf8')
+            source=text.rsplit('\n来源　',1)[-1].strip()
+            items.append({'path':rel,'sources':[source],'vector':vector(text)})
         q=vector(args.query)
         hits=[]
-        for rec in db['items']:
+        for rec in items:
             score=sum(v*rec['vector'].get(k,0) for k,v in q.items())
             if score>0:
                 hits.append({'score':round(score,5),'path':rec['path'],'sources':rec['sources']})
