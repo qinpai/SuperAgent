@@ -29,7 +29,7 @@ def process(root,plan,args,stdin):
     if args.action=='english-setup':
         return english.setup(root,plan,keeper.register)
     if args.action=='english-resume':
-        return english.resume(root)
+        return english.resume(root,args.week)
     if args.action in ('submit','update','register','status','english-save'):
         return keeper.process(root,plan,args,stdin)
     approved='管理/审核/通过.json'
@@ -44,7 +44,7 @@ def process(root,plan,args,stdin):
                        b.safe(root,english.CARDS).glob('????-W??.md')):
             rel=f.relative_to(root).as_posix()
             text=b.safe(root,rel).read_text('utf8')
-            source=text.rsplit('\n来源　',1)[-1].strip()
+            source=text.rsplit('\n来源　',1)[-1].splitlines()[0].strip()
             items.append({'path':rel,'sources':[source],'vector':vector(text)})
         q=vector(args.query)
         hits=[]

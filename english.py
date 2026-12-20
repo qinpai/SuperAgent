@@ -82,7 +82,58 @@ def read(root, rel):
     return b.safe(root, rel).read_text('utf8')
 
 
-def resume(root):
+def briefing(root, day, week, gaps):
+    # Only return this to the learner's local session, never add it to a worker prompt.
+    def entries(rel, start=None, end=None):
+        if not b.safe(root,rel).is_file():
+            return []
+        return sorted((row for row in sections(read(root,rel))
+                       if (not start or row[0] >= start) and (not end or row[0] <= end)),
+                      key=lambda row:row[0])
+
+    def latest(rel, start=None, end=None):
+        rows=entries(rel,start,end)
+        if not rows:
+            return None
+        when,job,body=rows[-1]
+        return dict(date=when,job=job,source=rel,text=body)
+
+    prefs={}
+    for when, job, body in entries(PAGES[-1]):
+        for line in body.splitlines():
+            key, sep, value=line.removeprefix('- ').partition('　')
+            if sep and key in PREFS.values():
+                prefs[key]=dict(text=value,date=when,job=job)
+    data=dict(profile=prefs,profile_source=PAGES[-1],feedback=latest(PAGES[7]),
+              rule=latest(PAGES[6]),state=latest(PAGES[10]),
+              lesson=latest(f'{BOOK}/每日课稿/{day}.md',day,day) if day else None)
+    if day and not data['state']:
+        gaps.append('缺练习状态，先核实课稿')
+    if day and data['state'] and data['lesson'] and data['state']['job']!=data['lesson']['job']:
+        gaps.append('状态和课稿不是同一次练习，先核对日期和任务')
+    left=right=None
+    if week:
+        monday=week_start(week)
+        left,right=monday.isoformat(),(monday+timedelta(days=6)).isoformat()
+        outline=latest(review_path(week,'复习提纲'))
+        if outline:
+            job=b.key(outline['job'])
+            ticket=b.safe(root,f'管理/仓管回执/english/{job}.json')
+            rec=b.read(ticket) if ticket.is_file() else {}
+            b.require(rec.get('status')=='done' and rec.get('action')=='weekly-prepare'
+                      and rec.get('week')==week and rec.get('weekly')==outline['text']
+                      and rec.get('date')==outline['date'] and rec.get('job')==job
+                      and rec.get('project')=='english' and outline['source'] in rec.get('learning_files',[]),
+                      '周提纲与准备回执不一致，请核对原任务')
+        data['review']=dict(week=week,outline=outline,
+                            practice=latest(PAGES[10],left,right),
+                            prior_result=latest(review_path(week,'复习结果')))
+    data['errors']=latest(PAGES[9],left,right)
+    data['vocabulary']=latest(PAGES[8],left,right)
+    return data
+
+
+def resume(root,week=None):
     check(root)
     gaps, options = [], []
     for p in PAGES:
@@ -107,7 +158,8 @@ def resume(root):
         gaps.append('状态日期更新或同日课稿缺断点，按状态接续')
     prefs = b.safe(root,PAGES[-1])
     known = prefs.exists() and START.search(prefs.read_text('utf8'))
-    return dict(project='english', first_use=not (options or known), first_practice=not options,
+    packet=briefing(root,day,week,gaps)
+    return dict(project='english',briefing=packet, first_use=not (options or known), first_practice=not options,
                 date=day, next=entry,
                 source=source, gaps=gaps, directory=str(root/BOOK), files=PAGES, started=False)
 

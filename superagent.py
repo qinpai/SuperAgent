@@ -54,6 +54,8 @@ def main():
                  'review','index','search','recall','register','status','update','submit','distill',
                  'english-setup','english-resume','english-save'):
         cmd=commands.add_parser(verb,allow_abbrev=False)
+        if verb=='english-resume':
+            cmd.add_argument('--week',metavar='YYYY-Www')
         if verb=='english-save':
             cmd.set_defaults(project='english')
             cmd.add_argument('source',metavar='JOB')

@@ -48,6 +48,37 @@ class EnglishTests(TestCase):
     def save(self, job, **fields):
         return self.call('english-save',job,data=dict(self.task,**fields))
 
+    def test_opening_material_is_local_and_latest(self):
+        self.assertEqual(self.first['briefing']['profile'],{})
+        self.assertIsNone(self.first['briefing']['lesson'])
+        fields=dict(action='preferences',scope='确认',date='2025-01-06',confirmed=True)
+        self.call('english-save','a',data=dict(fields,speaking='短句',goal='会话'))
+        self.call('english-save','b',data=dict(fields,goal='购物'))
+        self.call('english-save','c',data=dict(fields,date='2025-01-01',goal='旧目标'))
+        self.save('one',feedback=['请稍等'],errors=['时态'],vocabulary=['plate'])
+        self.save('two',summary='能独立表达')
+        self.save('back',date='2024-12-30',summary='补记')
+        result=self.call('english-resume','--week','2025-W02')
+        packet=result['briefing']
+        self.assertEqual(packet['profile']['表达习惯']['text'],'短句')
+        self.assertEqual(packet['profile']['希望能做的事']['text'],'购物')
+        for key in ('state','lesson'):
+            self.assertIn('能独立表达',packet[key]['text'])
+        self.assertIn('时态',packet['errors']['text'])
+        self.assertIn('请稍等',packet['feedback']['text'])
+        self.assertIsNone(packet['review']['outline'])
+        self.assertNotIn('review',self.call('english-resume')['briefing'])
+        self.run.assert_not_called()
+
+    def test_unverified_outline_is_blocked(self):
+        self.manual()
+        self.save('one')
+        self.accept('prep',self.prep)
+        path=self.root/english.review_path('2025-W02','复习提纲')
+        path.write_text(path.read_text('utf8')+'改写',encoding='utf8')
+        with self.assertRaisesRegex(ValueError,'回执'):
+            self.call('english-resume','--week','2025-W02')
+
     def test_first_use_and_optional_preferences(self):
         self.assertTrue(self.first['first_use'])
         self.assertIsNone(self.first['next'])
@@ -143,6 +174,10 @@ class EnglishTests(TestCase):
         with self.assertRaisesRegex(ValueError,'上下文'):
             self.call('update','english','prep',data=dict(hand['envelope'],result=self.result))
         self.accept('prep',self.prep)
+        brief=self.call('english-resume','--week','2025-W02')['briefing']
+        self.assertIn('下周话题',brief['state']['text'])
+        self.assertNotIn('下周话题',brief['review']['practice']['text'])
+        self.assertEqual(brief['review']['outline']['text'],'做饭')
         self.assertNotIn('card',self.accept('short',dict(self.finish,publish=False)))
         hold = self.accept('hold',self.finish,card=dict(decision='hold',reason='缺少依据'))
         self.assertEqual(hold['status'],'hold')
@@ -156,6 +191,9 @@ class EnglishTests(TestCase):
         self.assertIn('能说出早餐',english.read(self.root,rec['version']))
         self.assertIn('能独立复述',english.read(self.root,rec['card']))
         self.assertEqual([r['path'] for r in self.call('search','饮食')],[rec['card']])
+        weekly=self.call('recall','--query','饮食')['results'][0]
+        self.assertEqual(weekly['sources'],[again['record']])
+        self.assertEqual(weekly['text'],'能独立复述')
         self.assertEqual(self.call('english-resume')['date'],'2025-01-13')
         self.assertFalse((self.root/'myprofile/索引').exists())
         self.assertFalse(self.call('audit')['gaps'])

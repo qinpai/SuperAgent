@@ -6,6 +6,8 @@ import re
 import unicodedata
 
 import bootstrap as b
+import english
+from itertools import chain
 
 TIMES = ('valid_at', 'invalid_at', 'created_at', 'expired_at')
 MODES = ('standard', 'facts', 'dense', 'graph', 'isolated')
@@ -75,18 +77,23 @@ def load(root):
                       and row['sources'] and set(row['sources']) <= approved & sealed,
                       '索引中出现未经审核的来源')
             cards.append(row)
-    for page in sorted(b.safe(root, 'myprofile/项目卡').glob('*/*.md')):
+    weekly = b.safe(root, english.CARDS).glob('????-W??.md')
+    for page in sorted(chain(b.safe(root, 'myprofile/项目卡').glob('*/*.md'), weekly)):
         path = page.relative_to(root).as_posix()
         text = b.safe(root, path).read_text('utf8')
-        source = text.rsplit('\n来源　', 1)[-1].strip()
+        source = text.rsplit('\n来源　', 1)[-1].splitlines()[0].strip()
         b.require(source.startswith('AgentWorkspace/项目/') and b.safe(root, source).is_file(),
                   '项目卡缺少来源记录')
-        project = b.key(page.parent.name)
+        week = path.startswith(english.CARDS + '/')
+        project = 'english' if week else b.key(page.parent.name)
         job = b.key(b.safe(root, source).stem)
         ticket = b.safe(root, f'管理/仓管回执/{project}/{job}.json')
         b.require(ticket.is_file(), '项目卡缺少仓管回执')
         receipt = b.read(ticket)
-        version = f'myprofile/项目卡/{project}/版本/{job}.md'
+        if week:
+            b.require(receipt.get('week') == page.stem and receipt.get('action') == 'weekly-finish',
+                      '复习卡与学习周不符')
+        version = f"{path.rsplit('/', 1)[0]}/版本/{job}.md"
         b.require(receipt.get('status') == 'done' and receipt.get('card') == path
                   and receipt.get('record') == source == f'AgentWorkspace/项目/{project}/日常/{job}.md'
                   and receipt.get('version') == version and b.safe(root, version).read_bytes() == page.read_bytes(),
