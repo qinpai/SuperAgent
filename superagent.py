@@ -12,6 +12,7 @@ import bootstrap as b
 import sources
 import library
 import workers
+import recall
 
 
 def stdin():
@@ -50,7 +51,7 @@ def main():
     parser.add_argument('--root', type=Path, default=HERE.parent/'Superagent-Data')
     commands=parser.add_subparsers(dest='action',required=True)
     for verb in ('setup','tools','configure','plan','audit','seal','add','prompt','receive','scan','read',
-                 'review','index','search','register','status','update','submit','distill',
+                 'review','index','search','recall','register','status','update','submit','distill',
                  'english-setup','english-resume','english-save'):
         cmd=commands.add_parser(verb,allow_abbrev=False)
         if verb=='english-save':
@@ -67,6 +68,14 @@ def main():
             cmd.add_argument('--version')
             cmd.add_argument('--limit',type=int,default=12000)
             cmd.add_argument('--include-child',action='store_true')
+        if verb=='recall':
+            target=cmd.add_mutually_exclusive_group(required=True)
+            target.add_argument('--query')
+            target.add_argument('--id')
+            cmd.add_argument('--limit',type=int,default=3)
+            cmd.add_argument('--mode',choices=recall.MODES,default='standard')
+            for opt in ('valid','known','version'):
+                cmd.add_argument('--'+opt)
         if verb=='search':
             cmd.add_argument('query')
         if verb=='register':
@@ -102,7 +111,7 @@ def main():
     if a=='audit':
         return b.audit(root,plan)
     with lock(root):
-        if a in ('review','index','search','register','status','update','submit','distill',
+        if a in ('review','index','search','recall','register','status','update','submit','distill',
                  'english-setup','english-resume','english-save'):
             return library.process(root,plan,args,stdin)
         if a=='seal':

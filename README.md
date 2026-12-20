@@ -32,6 +32,12 @@
 
 日常练习不制长期卡。周复习由你主动发起，随时可以选择只练不存。想了解具体做法，可以看[教学与纠错规则](语音与聊天.md)、[陪练 Skill](skills/english-practice/SKILL.md)、[周复习 Skill](skills/english-weekly-review/SKILL.md)和[记录位置与命令](skills/session-handoff/references/english.md)。
 
+## V2 让新助手在接手时读到合适的旧卡
+
+场地 5 日换了，助手 8 日才收到通知。想查 6 日应该去哪儿，和查 6 日助手当时知道什么，会得到两个不同的答案。运行 `python -B -X utf8 demo_v2.py` 就能看到这个区别。演示只用虚构资料。
+
+V2 在已有卡片上核对时间、来源和适用范围，结合正文与实体联系重排结果。怎样从大段聊天里主动选出值得长期保留的记忆，仍是下一步研究。[看架构图、三项开源借鉴、七道题的实测和本机用法](docs/V2.md) · [英语学习分支](https://github.com/qinpai/SuperAgent/tree/feature/english-learning)
+
 ## 第一次使用
 
 1. 新建一个工作文件夹，例如 Windows 上的 `D:\AI`。打开一个能在该目录读写文件、运行命令的 AI 会话。
