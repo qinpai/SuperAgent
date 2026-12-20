@@ -128,6 +128,11 @@ class WorkerTests(TestCase):
         self.assertIn('四分钟',(self.root/second['card']).read_text('utf8'))
         self.assertEqual(idx.read_bytes(),before)
         self.assertEqual(self.call('search','四分钟')[0]['path'],second['card'])
+        self.assertEqual(self.call('recall','--query','四分钟')['results'][0]['id'],second['card'])
+        self.assertFalse(self.call('recall','--query','四分钟','--valid','2026-01-01')['results'])
+        (self.root/second['card']).write_text('伪造来源',encoding='utf8')
+        with self.assertRaises(ValueError):
+            self.call('recall','--id',second['card'])
         self.assertFalse((self.root/'myprofile/项目卡/talk/project.md').exists())
         self.run.assert_not_called()
 
@@ -271,6 +276,7 @@ class WorkerTests(TestCase):
         paths=self.batch()
         self.fake_result([dict(sources=paths,title='投影',conclusion='只放结论',scope='第 4 页')])
         self.assertEqual(self.call('distill','--run')['indexed'],1)
+        self.assertEqual(self.call('recall','--query','结论')['results'][0]['text'],'只放结论')
         self.assertIn(paths[0],self.run.call_args.kwargs['input'].decode())
         self.assertNotIn('虚构试讲',self.run.call_args.kwargs['input'].decode())
         with self.assertRaises(ValueError):

@@ -3,6 +3,7 @@ from collections import Counter
 import math
 import re
 import bootstrap as b
+import recall
 import workers
 import keeper
 
@@ -27,6 +28,8 @@ def process(root,plan,args,stdin):
         return keeper.process(root,plan,args,stdin)
     approved='管理/审核/通过.json'
     index='myprofile/索引/词项向量.json'
+    if args.action=='recall':
+        return recall.recall(root,args,vector)
     if args.action=='search':
         db=b.safe(root,index)
         items=b.read(db)['items'] if db.is_file() else []
@@ -39,6 +42,10 @@ def process(root,plan,args,stdin):
         q=vector(args.query)
         hits=[]
         for rec in items:
+            if not recall.visible(recall.metadata(rec.get('memory',{}))):
+                continue
+            if 'doc_hash' in rec:
+                b.require(b.sha(b.safe(root,rec['path']).read_bytes())==rec['doc_hash'],'卡片已变动，请先核对索引')
             score=sum(v*rec['vector'].get(k,0) for k,v in q.items())
             if score>0:
                 hits.append({'score':round(score,5),'path':rec['path'],'sources':rec['sources']})
@@ -64,6 +71,10 @@ def process(root,plan,args,stdin):
         evidence={path:b.safe(root,path).read_text('utf8') for path in sorted(allowed)}
         data=workers.deliver(spec,'distill',
             '只归纳获准证据，保留适用范围、纠正和例外。返回数组，每项含 title、conclusion、scope 和 sources。'
+            '结论写清谁在什么情况下改变了什么、理由与可核实的结果。区分建议、本人确认和实际发生。'
+            '可选 memory 仅含有证据的 entities 名称数组、valid_at 和 invalid_at 现实起止日、'
+            'created_at 和 expired_at 系统记录与撤销日。日期用 YYYY-MM-DD，结束日不包含，未知写 null 或省略。'
+            '禁止用文件日期代填。没有证据就省略 memory。'
             'sources 是原始卡相对路径数组，所有获准路径均须覆盖。无法得出可靠结论时返回空数组。',
             evidence,args.run)
         if not args.run:
@@ -83,10 +94,17 @@ def process(root,plan,args,stdin):
         body='# '+b.line(item['title'])+'\n\n'+b.line(item['conclusion'])+'\n\n适用范围　'+b.line(item['scope'])
         b.require(vector(body),'正文为空')
         doc=body+'\n\n## 依据\n\n'+'\n'.join(f'- [{p.split("/")[-1]}](../../{p})' for p in refs)+'\n'
-        items.append({'sources':refs,'vector':vector(body),'path':rel,'doc':doc})
+        row={'sources':refs,'vector':vector(body),'path':rel,'doc':doc}
+        if 'memory' in item:
+            row.update(memory=recall.metadata(item['memory']),doc_hash=b.sha(doc.encode('utf8')))
+        items.append(row)
     b.require(used==allowed,'蒸馏结果未覆盖全部获准卡片')
     b.require(len({it['path'] for it in items})==len(items),'蒸馏结果重复')
     db={'algorithm':'Chinese character bigrams + alphanumeric words / L2 cosine','items':items}
+    if b.safe(root,index).exists():
+        prior=b.read(b.safe(root,index))
+        expected=[{k:v for k,v in it.items() if k!='doc'} for it in items]
+        b.require(prior==dict(db,items=expected),'本批已经建立索引，不能覆盖')
     for it in items:
         b.write(root,it['path'],it.pop('doc').encode('utf8'))
     b.write(root,index,b.encode(db))
